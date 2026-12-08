@@ -98,6 +98,12 @@
     </section>
 
     <section id="paneUpload" hidden>
+      <div class="admin-tabs" role="tablist">
+        <button class="atab is-on" type="button" data-tab="upload">上传材料</button>
+        <button class="atab" type="button" data-tab="protect">加密管理</button>
+      </div>
+
+      <div id="tabUpload">
       <div class="pane-eyebrow">Upload</div>
       <h3>上传 PDF 材料</h3>
       <p class="pane-sub">上传后立即上书架，无需重建容器。</p>
@@ -131,6 +137,15 @@
       <button class="btn btn-primary" id="doUpload" type="button" disabled>上传并上书架</button>
       <div class="bar" id="bar"><i></i></div>
       <div class="msg" id="upMsg"></div>
+      </div>
+
+      <div id="tabProtect" hidden>
+        <div class="pane-eyebrow">Access Control</div>
+        <h3>材料加密管理</h3>
+        <p class="pane-sub">逐份开启或关闭访问密码。改动立即生效，无需重建容器。</p>
+        <div class="prot-list" id="protList"></div>
+        <div class="msg" id="protMsg"></div>
+      </div>
 
       <div class="admin-foot">
         <div class="admin-head">
@@ -152,6 +167,10 @@
   var paneUpload = document.getElementById('paneUpload');
   var adminBtnText = document.getElementById('adminBtnText');
   var uploadsHost = document.getElementById('uploads');
+  var tabUpload = document.getElementById('tabUpload');
+  var tabProtect = document.getElementById('tabProtect');
+  var protList = document.getElementById('protList');
+  var protMsg = document.getElementById('protMsg');
 
   var isAdmin = false;
   var decks = [];
@@ -320,7 +339,7 @@
     paneLogin.hidden = !!showUpload;
     paneUpload.hidden = !showUpload;
     if (showUpload) {
-      renderUploads();
+      switchTab('upload');
     } else {
       setTimeout(function () { document.getElementById('ap').focus(); }, 60);
     }
@@ -350,6 +369,136 @@
     document.getElementById('adminBtn').classList.toggle('is-on', isAdmin);
   }
 
+  /* ---------------- 管理员标签页 ---------------- */
+
+  function switchTab(name) {
+    tabUpload.hidden = name !== 'upload';
+    tabProtect.hidden = name !== 'protect';
+    document.querySelectorAll('.atab').forEach(function (b) {
+      b.classList.toggle('is-on', b.getAttribute('data-tab') === name);
+    });
+    protMsg.textContent = '';
+    if (name === 'upload') renderUploads();
+    else loadProtection();
+  }
+
+  document.querySelectorAll('.atab').forEach(function (b) {
+    b.addEventListener('click', function () {
+      switchTab(b.getAttribute('data-tab'));
+    });
+  });
+
+  /* ---------------- 加密管理 ---------------- */
+
+  var SRC = {
+    env: '配置密码', builtin: '内置密码', deck: '材料配置',
+    upload: '上传时设置', inherited: '继承默认',
+    admin: '网页设置', 'admin-off': '网页设置'
+  };
+
+  function loadProtection() {
+    if (!isAdmin) return Promise.resolve();
+    return fetch('/api/admin/protection')
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok) throw new Error('load');
+        renderProtection(j.items);
+      })
+      .catch(function () {
+        protList.innerHTML = '<div class="uploads-empty">加密状态载入失败，请刷新重试</div>';
+      });
+  }
+
+  function renderProtection(items) {
+    if (!items || !items.length) {
+      protList.innerHTML = '<div class="uploads-empty">暂无材料</div>';
+      return;
+    }
+    protList.innerHTML = items.map(function (d) {
+      var status = d.protected
+        ? '<span class="prot-status on">已加密</span>'
+        : '<span class="prot-status off">公开</span>';
+      var src = SRC[d.source]
+        ? '<span class="prot-src">' + esc(SRC[d.source]) + '</span>' : '';
+      var kind = d.kind === 'pdf' ? '<span class="prot-kind">PDF</span>' : '';
+      var offBtn = d.protected
+        ? '<button class="mini" type="button" data-mode="off" data-id="' + esc(d.id) + '">关闭加密</button>'
+        : '';
+      var resetBtn = d.custom
+        ? '<button class="mini" type="button" data-mode="reset" data-id="' + esc(d.id) + '">恢复默认</button>'
+        : '';
+      return '<div class="prot-row">' +
+        '<div class="prot-head">' +
+          '<span class="prot-name">' + esc(d.title) + kind + '</span>' +
+          status + src +
+        '</div>' +
+        '<div class="prot-ctl">' +
+          '<input class="prot-pwd" type="text" maxlength="64" placeholder="' +
+            (d.protected ? '输入新密码以替换' : '输入访问密码') + '">' +
+          '<button class="mini primary" type="button" data-mode="on" data-id="' + esc(d.id) + '">' +
+            (d.protected ? '修改密码' : '开启加密') + '</button>' +
+          offBtn + resetBtn +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  protList.addEventListener('click', function (e) {
+    var btn = e.target.closest('.prot-row [data-mode]');
+    if (!btn || !isAdmin) return;
+    var mode = btn.getAttribute('data-mode');
+    var id = btn.getAttribute('data-id');
+    var row = btn.closest('.prot-row');
+    var input = row.querySelector('.prot-pwd');
+    var pwd = input ? input.value : '';
+
+    if (mode === 'on' && !pwd) {
+      protMsg.textContent = '请先填写访问密码';
+      protMsg.className = 'msg err';
+      input.focus();
+      return;
+    }
+    if (mode === 'off') {
+      var name = row.querySelector('.prot-name').textContent.replace(/PDF$/, '');
+      if (!confirm('确定关闭《' + name + '》的加密？材料将公开可访问。')) return;
+    }
+
+    var old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '处理中';
+    protMsg.textContent = '';
+
+    fetch('/api/admin/protection', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: id, mode: mode, password: pwd })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok) {
+          protMsg.textContent = (j && j.message) || '操作失败，请重试';
+          protMsg.className = 'msg err';
+          btn.disabled = false;
+          btn.textContent = old;
+          return;
+        }
+        protMsg.textContent = mode === 'reset'
+          ? '已恢复默认设置'
+          : mode === 'off' ? '已关闭加密，材料现为公开' : '加密已更新';
+        protMsg.className = 'msg ok';
+        return loadDecks().then(function () {
+          renderUploads();
+          return loadProtection();
+        });
+      })
+      .catch(function () {
+        protMsg.textContent = '网络异常，请稍后重试';
+        protMsg.className = 'msg err';
+        btn.disabled = false;
+        btn.textContent = old;
+      });
+  });
+
   /* ---------------- 登录 ---------------- */
 
   function login() {
@@ -375,7 +524,7 @@
           document.getElementById('ap').value = '';
           paneLogin.hidden = true;
           paneUpload.hidden = false;
-          renderUploads();
+          switchTab('upload');
         } else {
           msg.textContent = (res.j && res.j.message) || '登录失败，请重试';
           msg.className = 'msg err';

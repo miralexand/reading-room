@@ -27,6 +27,11 @@ const EXTERNAL_DIR = path.resolve(process.env.DECK_DIR || '/data');
 const UPLOAD_DIR = path.resolve(
   process.env.UPLOAD_DIR || path.join(EXTERNAL_DIR, '_uploads')
 );
+/* 管理员在网页上改的加密设置：单独可写挂载，不碰只读的 /data 材料目录 */
+const SETTINGS_DIR = path.resolve(
+  process.env.SETTINGS_DIR || path.join(EXTERNAL_DIR, '_settings')
+);
+const PROTECTION_FILE = path.join(SETTINGS_DIR, 'protection.json');
 
 const SESSION_SECRET =
   process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
@@ -105,19 +110,26 @@ function sign(payload) {
     .digest('base64url');
 }
 
+/** 当前密码的指纹：管理员改密后，旧令牌自动失效 */
+function deckKey(deckId) {
+  const deck = findDeck(deckId);
+  const secret = deck ? String(deck.passwordHash || deck.password || 'open') : 'missing';
+  return crypto.createHash('sha256').update(secret).digest('hex').slice(0, 12);
+}
+
 function issueToken(deckId) {
   const exp = Date.now() + AUTH_TTL_MS;
-  const payload = `${deckId}.${exp}`;
+  const payload = `${deckId}.${exp}.${deckKey(deckId)}`;
   return `${payload}.${sign(payload)}`;
 }
 
 function verifyToken(token, deckId) {
   if (!token || typeof token !== 'string') return false;
   const parts = token.split('.');
-  if (parts.length !== 3) return false;
-  const [deck, exp, sig] = parts;
-  if (deck !== deckId) return false;
-  const expected = sign(`${deck}.${exp}`);
+  if (parts.length !== 4) return false;
+  const [deck, exp, key, sig] = parts;
+  if (deck !== deckId || key !== deckKey(deckId)) return false;
+  const expected = sign(`${deck}.${exp}.${key}`);
   if (!safeEqual(sig, expected)) return false;
   return Number(exp) > Date.now();
 }
@@ -172,6 +184,48 @@ function readJson(file) {
   } catch {
     return null;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* 网页端加密设置                                                      */
+/* 结构：{ version: 1, items: { <deckId>: { enabled, hash } } }        */
+/* enabled:false 表示管理员显式设为公开；没有条目则沿用原配置。        */
+/* ------------------------------------------------------------------ */
+
+function readProtection() {
+  const cfg = readJson(PROTECTION_FILE);
+  if (!cfg || typeof cfg !== 'object' || !cfg.items || typeof cfg.items !== 'object') {
+    return { version: 1, items: {} };
+  }
+  return cfg;
+}
+
+function writeProtection(cfg) {
+  fs.mkdirSync(SETTINGS_DIR, { recursive: true });
+  const tmp = PROTECTION_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2) + '\n', { mode: 0o600 });
+  fs.renameSync(tmp, PROTECTION_FILE);
+}
+
+/** 网页设置优先级最高：覆盖环境变量、deck.json 与继承的密码 */
+function applyProtectionOverrides(list) {
+  const cfg = readProtection();
+  for (const d of list) {
+    const o = cfg.items[d.id];
+    if (!o || typeof o !== 'object') continue;
+    if (o.enabled && o.hash) {
+      d.password = '';
+      d.passwordHash = String(o.hash);
+      d.passwordExplicit = true;
+      d.pwdFrom = 'admin';
+    } else if (o.enabled === false) {
+      d.password = '';
+      d.passwordHash = '';
+      d.passwordExplicit = true;
+      d.pwdFrom = 'admin-off';
+    }
+  }
+  return list;
 }
 
 /** 中文与字母保留，其余字符压成连字符，用作稳定 id */
@@ -400,6 +454,7 @@ function scanExternalDecks() {
         password: pwdEnv || (hasPwdKey ? String(meta.password || '') : ''),
         passwordHash: meta.passwordHash ? String(meta.passwordHash) : '',
         passwordExplicit: hasPwdKey || Boolean(pwdEnv) || Boolean(meta.passwordHash),
+        pwdFrom: pwdEnv ? 'env' : hasPwdKey || meta.passwordHash ? 'deck' : '',
       });
       continue;
     }
@@ -469,6 +524,7 @@ function scanUploadedDecks() {
       password: meta.password ? String(meta.password) : '',
       passwordHash: meta.passwordHash ? String(meta.passwordHash) : '',
       passwordExplicit: Boolean(meta.password || meta.passwordHash),
+      pwdFrom: meta.password || meta.passwordHash ? 'upload' : '',
     });
   }
   return out;
@@ -485,6 +541,7 @@ function allDecks() {
       dir: path.join(BUILTIN_DIR, d.id),
       password: process.env[envKeyFor(d.id)] || d.password || '',
       passwordHash: '',
+      pwdFrom: process.env[envKeyFor(d.id)] ? 'env' : d.password ? 'builtin' : '',
     });
   }
   for (const d of scanExternalDecks()) {
@@ -493,11 +550,15 @@ function allDecks() {
     if (prev && !d.passwordExplicit && !d.passwordHash) {
       d.password = prev.password || '';
       d.passwordHash = prev.passwordHash || '';
+      if (prev.password || prev.passwordHash) {
+        d.pwdFrom = prev.pwdFrom || 'inherited';
+      }
     }
     map.set(d.id, d);
   }
   for (const d of scanUploadedDecks()) map.set(d.id, d);
-  return [...map.values()].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+  const list = [...map.values()].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+  return applyProtectionOverrides(list);
 }
 
 function findDeck(id) {
@@ -906,10 +967,85 @@ function handle(req, res) {
       }
       try {
         fs.rmSync(dir, { recursive: true, force: true });
+        // 顺带清掉这份材料在网页上设置的加密覆盖，避免留下孤儿配置
+        const cfg = readProtection();
+        if (cfg.items[id]) {
+          delete cfg.items[id];
+          writeProtection(cfg);
+        }
       } catch {
         return sendJson(res, 500, { ok: false, message: '删除失败，请检查文件占用' });
       }
       return sendJson(res, 200, { ok: true });
+    });
+  }
+
+  /* ---------------- 网页端加密管理（管理员） ---------------- */
+
+  if (pathname === '/api/admin/protection' && req.method === 'GET') {
+    if (!isAdmin) {
+      return sendJson(res, 401, { ok: false, message: '请先登录管理员账户' });
+    }
+    const items = allDecks().map((d) => ({
+      id: d.id,
+      title: d.title,
+      kind: d.kind || 'html',
+      protected: isProtected(d),
+      source: d.pwdFrom || '',
+      custom: d.pwdFrom === 'admin' || d.pwdFrom === 'admin-off',
+    }));
+    return sendJson(res, 200, { ok: true, items });
+  }
+
+  if (pathname === '/api/admin/protection' && req.method === 'POST') {
+    if (!isAdmin) {
+      return sendJson(res, 401, { ok: false, message: '请先登录管理员账户' });
+    }
+    return readBody(req, 4096, (err, body) => {
+      if (err) return sendJson(res, 400, { ok: false, message: '请求格式错误' });
+      let payload = {};
+      try {
+        payload = JSON.parse(body || '{}');
+      } catch {
+        return sendJson(res, 400, { ok: false, message: '请求格式错误' });
+      }
+      const id = String(payload.id || '').trim();
+      const mode = String(payload.mode || '');
+      if (!findDeck(id)) {
+        return sendJson(res, 400, { ok: false, message: '材料不存在' });
+      }
+      if (!['on', 'off', 'reset'].includes(mode)) {
+        return sendJson(res, 400, { ok: false, message: '操作不支持' });
+      }
+      const pwd = String(payload.password || '');
+      if (mode === 'on' && !pwd) {
+        return sendJson(res, 400, { ok: false, message: '请先填写访问密码' });
+      }
+      if (pwd.length > 64) {
+        return sendJson(res, 400, { ok: false, message: '密码不能超过 64 个字符' });
+      }
+
+      const cfg = readProtection();
+      cfg.version = 1;
+      cfg.items = cfg.items || {};
+      if (mode === 'reset') {
+        delete cfg.items[id];
+      } else if (mode === 'on') {
+        cfg.items[id] = { enabled: true, hash: sha256(pwd).toString('hex') };
+      } else {
+        cfg.items[id] = { enabled: false, hash: '' };
+      }
+      try {
+        writeProtection(cfg);
+      } catch {
+        return sendJson(res, 500, { ok: false, message: '保存失败，请检查 _settings 目录权限' });
+      }
+      const deck = findDeck(id);
+      return sendJson(res, 200, {
+        ok: true,
+        id,
+        protected: deck ? isProtected(deck) : mode === 'on',
+      });
     });
   }
 
@@ -1037,6 +1173,11 @@ server.listen(PORT, HOST, () => {
     fs.mkdirSync(UPLOAD_DIR, { recursive: true });
   } catch (err) {
     console.warn('  [警告] 上传目录不可写：' + UPLOAD_DIR);
+  }
+  try {
+    fs.mkdirSync(SETTINGS_DIR, { recursive: true });
+  } catch (err) {
+    console.warn('  [警告] 加密设置目录不可写：' + SETTINGS_DIR);
   }
 
   const nets = require('os').networkInterfaces();

@@ -54,6 +54,7 @@ D:\ppthtml\
 │           ├── budget/index.html
 │           └── risk/index.html
 ├── _uploads\                ← 后台上传的 PDF（可写，按 id 分目录存放）
+├── _settings\               ← 网页端加密设置（可写，protection.json）
 ├── overview\                ← 文稿（书架上的第 1 本）
 ├── budget\                  ← 文稿（需密码）
 ├── risk\                    ← 文稿（需密码）
@@ -218,8 +219,20 @@ Docker 不会自动把已有容器换到新端口。
 - 账号密码来自环境变量 `ADMIN_USER` / `ADMIN_PASS`（默认 `admin` / `xck123`），
   比对用定长哈希，不泄露长度差异。
 - 登录后下发独立的 `rr_admin` Cookie（同样 HttpOnly + 签名，8 小时），与材料令牌互不影响。
-- 上传、删除接口都会校验这个 Cookie；未登录返回 401。
+- 上传、删除、加密管理接口都会校验这个 Cookie；未登录返回 401。
 - 删除只接受 `up-*` 形式的 id，且必须落在 `_uploads` 内，宿主目录里的材料删不到。
+
+**网页端加密管理**
+
+- 管理员首页弹窗的「加密管理」标签对应两个接口：
+  `GET /api/admin/protection` 列出全部材料的加密状态与来源，
+  `POST /api/admin/protection` 接受 `{ id, mode: on|off|reset, password }`。
+- 设置写入 `$SETTINGS_DIR/protection.json`（默认 `/data/_settings`），
+  结构为 `{ version: 1, items: { <id>: { enabled, hash } } }`，只存 SHA-256。
+- 优先级：网页设置 > 环境变量 > `deck.json` > 内置默认。`enabled:false` 表示显式公开，
+  `reset` 删除条目、回落到下层配置。
+- 访问令牌的签名载荷里带了当前密码指纹，所以改密后旧令牌立即失效；换的是别的材料则不受影响。
+- 删除后台上传材料时，会顺带清掉它在 `protection.json` 里的条目。
 
 > 说明：这是"内部资料分级查阅"级别的防护，足以应对会议室场景与普通同事误入，
 > 但不适合作为对外公开发布的安全边界。如需更强控制，可加 Nginx Basic Auth 或接入院内统一身份认证。
