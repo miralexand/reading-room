@@ -143,6 +143,7 @@ PORT=8080 SESSION_SECRET="一段随机字符串" node server.js
 │       └── assets/            # site.css / deck.css / deck.js
 ├── _uploads/                  # 后台上传的 PDF（可写，已加入 .gitignore）
 ├── overview/  budget/  risk/  publicist/   # 四份内置网页材料
+├── skills/                    # 可复用技能（launch-deck 网页 PPT 生成器）
 ├── .gitignore
 ├── README.md                  # 本文件
 └── README.txt                 # 给内容编辑者的速查说明
@@ -154,6 +155,7 @@ PORT=8080 SESSION_SECRET="一段随机字符串" node server.js
 
 - [`_app/README.md`](_app/README.md) — 完整部署运维手册：局域网排查、鉴权细节、PDF 缩放策略、打印导出等。
 - [`README.txt`](README.txt) — 给日常编辑者的简短速查：怎么加材料、组件清单、快捷键。
+- [`skills/README.md`](skills/README.md) — 随项目沉淀的 `launch-deck` 技能，安装后可快速生成同风格的新材料。
 
 ## 技术说明
 
