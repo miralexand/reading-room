@@ -58,6 +58,21 @@ _app 是容器运行所必需的，**不要删除，也不要往里放材料**�
   "password": "abc123"                 // 填了就需要密码，不填则公开
 }
 
+【密码在哪里看、在哪里改】
+  1. 预算测算与采购路径：_app\docker-compose.yml 的 environment 里
+       PASSWORD_BUDGET: "budget2026"
+     合规红线同理是 PASSWORD_RISK。改完在 _app 目录执行
+       docker compose up -d
+     重建容器才生效（只改文件不重建，运行中的容器还是旧密码）。
+  2. 首页「管理」的登录密码：同文件 ADMIN_USER / ADMIN_PASS，默认 admin / xck123。
+  3. 新建的网页材料：在该材料 deck.json 里填 "password"，或用环境变量
+     PASSWORD_<目录名大写>（如 products 对应 PASSWORD_PRODUCTS）；两者都填时环境变量优先。
+  4. 后台上传的 PDF：上传弹窗里填「访问密码」，存为
+     _uploads\<id>\deck.json 的 passwordHash（SHA-256，看不到明文）。
+  5. 网页上查不到任何密码，这是故意的：前端只知道材料是否受保护。
+
+  注意：deck.json 里的 accent（teal / amber / plum / clay）是书脊配色，不是密码。
+
 关于 spine：书脊上竖排的字，越短越好看。留空的话会用 title 全名，
 字号会自动缩小以适应书脊高度，但太长会显得挤。
 
