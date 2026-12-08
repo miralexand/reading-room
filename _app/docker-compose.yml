@@ -1,0 +1,45 @@
+services:
+  reading-room:
+    build: .
+    image: reading-room:1.2
+    container_name: reading-room
+    restart: unless-stopped
+    ports:
+      # 左侧为宿主机端口，改这里即可换端口；右侧固定 8080
+      - "8680:8080"
+    volumes:
+      # 宿主机材料目录 → 容器内 /data（只读：网页材料与散放的 PDF）
+      # 改动这里的文件后刷新浏览器即生效，无需重启容器
+      - type: bind
+        source: D:\ppthtml
+        target: /data
+        read_only: true
+      # 后台上传目录 → 容器内 /data/_uploads（可写：只有这里能落盘）
+      - type: bind
+        source: D:\ppthtml\_uploads
+        target: /data/_uploads
+        read_only: false
+    environment:
+      # 材料扫描目录（对应上面的挂载点）
+      DECK_DIR: "/data"
+      # 管理员上传的 PDF 存放目录
+      UPLOAD_DIR: "/data/_uploads"
+      # 会话签名密钥：务必改成随机字符串，泄露后已登录会话可被伪造
+      SESSION_SECRET: "please-change-this-to-a-long-random-string"
+      # 管理员账户（首页「管理」入口）
+      ADMIN_USER: "admin"
+      ADMIN_PASS: "xck123"
+      # 各受保护文稿的访问密码，按需修改
+      PASSWORD_BUDGET: "budget2026"
+      PASSWORD_RISK: "risk2026"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 4s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"

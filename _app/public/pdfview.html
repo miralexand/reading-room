@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF 阅读 · 材料阅览室</title>
+<link rel="stylesheet" href="/assets/site.css">
+<style>
+  html, body { height: 100%; overflow: hidden; }
+  .viewer {
+    position: relative;
+    z-index: 1;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+  .vbar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 22px;
+    background: rgba(248, 246, 240, 0.94);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  .vback {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px 7px 9px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: var(--paper);
+    color: var(--ink-2);
+    font-size: 12.5px;
+    text-decoration: none;
+    flex: 0 0 auto;
+    transition: border-color .25s ease, color .25s ease, background .25s ease;
+  }
+  .vback:hover { border-color: var(--sage-300); color: var(--sage-800); background: var(--sage-100); }
+  .vback svg { width: 14px; height: 14px; fill: currentColor; }
+
+  .vtitle { min-width: 0; flex: 1 1 auto; }
+  .vtitle b {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    letter-spacing: .005em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .vtitle span {
+    display: block;
+    margin-top: 3px;
+    font-size: 11.5px;
+    color: var(--ink-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .vacts { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+  .vacts a, .vacts button {
+    padding: 6px 11px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: var(--paper);
+    color: var(--ink-2);
+    font-family: var(--sans);
+    font-size: 12px;
+    line-height: 1.4;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color .22s ease, color .22s ease, background .22s ease;
+  }
+  .vacts a:hover, .vacts button:hover {
+    border-color: var(--sage-300); color: var(--sage-800); background: var(--sage-100);
+  }
+  .vacts button.on {
+    border-color: var(--sage-300); background: var(--sage-200); color: var(--sage-900);
+  }
+  .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+
+  .vbody { flex: 1 1 auto; position: relative; background: #54575C; }
+  .vbody iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #54575C;
+  }
+  .vfallback {
+    position: absolute;
+    inset: 0;
+    display: none;
+    place-items: center;
+    padding: 32px;
+    text-align: center;
+    font-size: 13px;
+    line-height: 2;
+    color: #E8E6E0;
+  }
+  .vfallback a { color: #CFE0C2; }
+
+  @media (max-width: 760px) {
+    .vbar { padding: 9px 12px; gap: 8px; }
+    .vtitle span { display: none; }
+    .vacts .opt, .vacts .sep { display: none; }
+    .vback span { display: none; }
+    .vacts a, .vacts button { padding: 6px 9px; font-size: 11.5px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="viewer">
+  <div class="vbar">
+    <a class="vback" href="/">
+      <svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg>
+      <span>返回书架</span>
+    </a>
+    <div class="vtitle">
+      <b id="vTitle">PDF 文档</b>
+      <span id="vSub">正在载入…</span>
+    </div>
+    <div class="vacts">
+      <button type="button" class="opt" id="zWidth">适宽</button>
+      <button type="button" class="opt" id="zPage">整页</button>
+      <span class="sep"></span>
+      <a id="vOpen" href="#" target="_blank" rel="noopener">新窗口</a>
+      <a id="vDown" href="#" download>下载</a>
+    </div>
+  </div>
+
+  <div class="vbody">
+    <iframe id="vFrame" title="PDF 阅读器"></iframe>
+    <div class="vfallback" id="vFallback">
+      当前浏览器未能直接显示 PDF。<br>
+      <a id="vFallbackLink" href="#" download>点此下载后阅读</a>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var parts = location.pathname.split('/').filter(Boolean); // ["deck", "<id>"]
+  var deckId = parts.length > 1 ? decodeURIComponent(parts[1]) : '';
+  var frame = document.getElementById('vFrame');
+  var fallback = document.getElementById('vFallback');
+  var btnWidth = document.getElementById('zWidth');
+  var btnPage = document.getElementById('zPage');
+
+  var fileUrl = '';
+  var pageSize = { w: 595, h: 842 }; // 读不到 MediaBox 时按 A4 纵向
+  var seq = 0;
+  var loaded = false;
+
+  /* ---------------- 默认缩放 ----------------
+     目标：电脑上读着舒服，手机上铺满宽度，都不要撑满屏幕。
+     - 手机（<760px）：按宽度铺满
+     - 横向页（幻灯片导出的 PDF）：整页放进视口
+     - 纵向页：按阅读栏宽度定字号，最大 120%，不随窗口变大而无限放大
+  ------------------------------------------- */
+  function clampPct(z) {
+    return Math.max(25, Math.min(400, Math.round(z * 100)));
+  }
+
+  function autoHash() {
+    var barH = document.querySelector('.vbar').offsetHeight || 52;
+    var vw = window.innerWidth;
+    var vh = window.innerHeight - barH;
+    var pw = pageSize.w;
+    var ph = pageSize.h;
+
+    if (vw < 760) return '#view=FitH';
+
+    if (pw > ph) {
+      var zl = Math.min((vh - 28) / ph, (vw - 32) / pw);
+      return '#zoom=' + clampPct(Math.min(1.4, Math.max(0.4, zl)));
+    }
+
+    var z = Math.min(vw * 0.6, 720) / pw;
+    z = Math.min(1.2, Math.max(0.55, z));
+    return '#zoom=' + clampPct(z);
+  }
+
+  function apply(mode) {
+    if (!fileUrl) return;
+    var hash = mode === 'width' ? '#view=FitH' : mode === 'page' ? '#view=Fit' : autoHash();
+    // 换缩放要重新载入阅读器，加个查询参数避开缓存
+    frame.src = fileUrl + '?r=' + (++seq) + hash;
+    btnWidth.classList.toggle('on', mode === 'width');
+    btnPage.classList.toggle('on', mode === 'page');
+  }
+
+  btnWidth.addEventListener('click', function () { apply('width'); });
+  btnPage.addEventListener('click', function () { apply('page'); });
+
+  if (!deckId) {
+    document.getElementById('vSub').textContent = '缺少材料标识，请从书架重新进入。';
+    return;
+  }
+
+  fetch('/api/deck/' + encodeURIComponent(deckId))
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d || !d.id) throw new Error('not found');
+      document.title = (d.title || 'PDF 文档') + ' · 材料阅览室';
+      document.getElementById('vTitle').textContent = d.title || 'PDF 文档';
+      document.getElementById('vSub').textContent =
+        [d.chapter, d.meta].filter(Boolean).join(' · ');
+
+      if (d.page && d.page.w && d.page.h) pageSize = d.page;
+
+      fileUrl = '/deck/' + encodeURIComponent(deckId) + '/' + encodeURIComponent(d.file || 'source.pdf');
+      document.getElementById('vOpen').href = fileUrl;
+      document.getElementById('vDown').href = fileUrl;
+      document.getElementById('vFallbackLink').href = fileUrl;
+      document.getElementById('vDown').setAttribute('download', (d.title || 'document') + '.pdf');
+
+      frame.onload = function () { loaded = true; };
+      apply('auto');
+
+      // 极少数环境（如内嵌浏览器）不渲染 PDF，给出下载兜底
+      setTimeout(function () {
+        if (loaded) return;
+        try {
+          var doc = frame.contentDocument;
+          if (!doc || !doc.body || !doc.body.childElementCount) {
+            fallback.style.display = 'grid';
+          }
+        } catch (e) {
+          /* 跨域无法探测，交给浏览器自带的查看器 */
+        }
+      }, 2500);
+    })
+    .catch(function () {
+      document.getElementById('vSub').textContent = '材料不存在或已被移除。';
+    });
+})();
+</script>
+</body>
+</html>

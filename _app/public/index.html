@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>材料阅览室</title>
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="brandline">
+      <div class="brand-mark">医</div>
+      <div class="brand-text">
+        <b>榕江县中医院</b>
+        <span>二级甲等公立医院 · 品牌建设办公室</span>
+      </div>
+    </div>
+    <div class="top-right">
+      <div class="path">
+        <span>首页</span><span>/</span><b>材料阅览室</b>
+      </div>
+      <button class="admin-btn" id="adminBtn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/></svg>
+        <span id="adminBtnText">管理</span>
+      </button>
+    </div>
+  </div>
+
+  <header class="hero">
+    <div class="eyebrow">Reading Room</div>
+    <h1>材料<br><em>阅览室</em></h1>
+    <p>
+      本室陈列院内各类汇报材料与 PDF 文档。网页材料支持全屏演示；PDF 直接在浏览器内翻页阅读，无需下载。
+      涉及明细与风险的材料仅向授权人员开放，取阅时需输入密码。
+    </p>
+    <div class="hero-meta">
+      <div><b id="statDecks">—</b>份材料</div>
+      <div><b id="statPdf">—</b>份 PDF</div>
+      <div><b id="statProtected">—</b>份受保护</div>
+      <div>局域网内免登录访问</div>
+    </div>
+  </header>
+
+  <section class="library">
+    <div class="library-head">
+      <h2>书架</h2>
+      <span id="shelfHint">点击书脊取阅</span>
+    </div>
+
+    <div class="shelf">
+      <div class="books" id="books">
+        <div class="book" style="--c:#C8CFBE;--c2:#BCC5B1;--h:186px"></div>
+      </div>
+
+      <svg class="plant" viewBox="0 0 60 112" aria-hidden="true" style="display:none"></svg>
+
+      <div class="plank"></div>
+    </div>
+  </section>
+
+  <div class="section-head">
+    <h2>材料清单</h2>
+    <span id="listHint">按编号排列 · 支持键盘 ← → 翻页</span>
+  </div>
+
+  <div class="list" id="list"></div>
+
+  <footer class="foot">
+    <div>内部资料 · 请勿外传 · 建议使用 Chrome / Edge 全屏演示</div>
+    <div><kbd>←</kbd><kbd>→</kbd> 翻页　<kbd>O</kbd> 目录　<kbd>F</kbd> 全屏</div>
+  </footer>
+
+</div>
+
+<!-- 管理 / 上传 ------------------------------------------------------- -->
+<div class="modal" id="modal" hidden>
+  <div class="modal-veil" data-close></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <button class="modal-x" data-close type="button" aria-label="关闭">×</button>
+
+    <section id="paneLogin">
+      <div class="pane-eyebrow">Administrator</div>
+      <h3 id="modalTitle">管理员登录</h3>
+      <p class="pane-sub">上传与删除材料需要管理员权限。</p>
+
+      <label class="fld"><span>账号</span>
+        <input id="au" type="text" value="admin" autocomplete="username" spellcheck="false">
+      </label>
+      <label class="fld"><span>密码</span>
+        <input id="ap" type="password" autocomplete="current-password" placeholder="请输入管理员密码">
+      </label>
+
+      <button class="btn btn-primary" id="doLogin" type="button">登录</button>
+      <div class="msg" id="loginMsg"></div>
+    </section>
+
+    <section id="paneUpload" hidden>
+      <div class="pane-eyebrow">Upload</div>
+      <h3>上传 PDF 材料</h3>
+      <p class="pane-sub">上传后立即上书架，无需重建容器。</p>
+
+      <div class="drop" id="drop">
+        <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+        <div class="drop-ico">PDF</div>
+        <div class="drop-main" id="dropMain">点击选择，或把 PDF 拖到这里</div>
+        <div class="drop-hint">单份不超过 512 MB · 也可直接把 PDF 放进 D:\ppthtml 目录</div>
+      </div>
+
+      <div class="grid2">
+        <label class="fld"><span>书名</span>
+          <input id="fTitle" maxlength="60" placeholder="留空则取文件名">
+        </label>
+        <label class="fld"><span>书脊短名</span>
+          <input id="fSpine" maxlength="12" placeholder="6 字以内，竖排显示">
+        </label>
+        <label class="fld"><span>分类</span>
+          <input id="fTag" maxlength="12" placeholder="PDF 文档">
+        </label>
+        <label class="fld"><span>访问密码</span>
+          <input id="fPwd" type="text" maxlength="64" placeholder="留空则公开">
+        </label>
+      </div>
+
+      <label class="fld"><span>摘要</span>
+        <input id="fDesc" maxlength="160" placeholder="一句话说明，显示在材料清单">
+      </label>
+
+      <button class="btn btn-primary" id="doUpload" type="button" disabled>上传并上书架</button>
+      <div class="bar" id="bar"><i></i></div>
+      <div class="msg" id="upMsg"></div>
+
+      <div class="admin-foot">
+        <div class="admin-head">
+          <b>已上传材料</b>
+          <button class="link" id="doLogout" type="button">退出登录</button>
+        </div>
+        <div class="uploads" id="uploads"><div class="uploads-empty">暂无后台上传的材料</div></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+(function () {
+  var booksHost = document.getElementById('books');
+  var listHost = document.getElementById('list');
+  var modal = document.getElementById('modal');
+  var paneLogin = document.getElementById('paneLogin');
+  var paneUpload = document.getElementById('paneUpload');
+  var adminBtnText = document.getElementById('adminBtnText');
+  var uploadsHost = document.getElementById('uploads');
+
+  var isAdmin = false;
+  var decks = [];
+  var pickedFile = null;
+
+  var arrow = '<svg viewBox="0 0 24 24"><path d="M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6z"/></svg>';
+  var lockSvg = '<svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 0 0-5 5v3H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-1V7a5 5 0 0 0-5-5zm0 2a3 3 0 0 1 3 3v3H9V7a3 3 0 0 1 3-3z"/></svg>';
+
+  /* 书脊配色：以鼠尾草绿为主，穿插燕麦、灰绿、陶土，低饱和 */
+  var PALETTE = [
+    ['#7C9270', '#6A8060'],
+    ['#B39B76', '#A08865'],
+    ['#93A08F', '#82907E'],
+    ['#A9B99C', '#97A88A'],
+    ['#B4A48E', '#A3927C'],
+    ['#8A9A85', '#788875']
+  ];
+
+  var PLANT =
+    '<svg class="plant" viewBox="0 0 60 112" aria-hidden="true">' +
+      '<path d="M30 76 C30 54 19 46 12 44 C14 62 22 72 30 76Z" fill="#8FA383"/>' +
+      '<path d="M30 76 C30 50 40 40 48 38 C46 60 38 70 30 76Z" fill="#A8B99B"/>' +
+      '<path d="M30 76 C30 58 30 44 30 32" stroke="#7C9270" stroke-width="1.8" fill="none" stroke-linecap="round"/>' +
+      '<path d="M14 76 h32 l-4 28 a4 4 0 0 1 -4 3 h-16 a4 4 0 0 1 -4 -3 z" fill="#C9A98A"/>' +
+      '<path d="M14 76 h32 l-1 7 h-30 z" fill="#B99A7C"/>' +
+    '</svg>';
+
+  /* 横躺的书堆，只在材料较少时出现 */
+  var STACK =
+    '<div class="stack" aria-hidden="true">' +
+      '<div class="stack-book" style="--sw:118px;--sc:#8E9C86;--sx:0"></div>' +
+      '<div class="stack-book" style="--sw:104px;--sc:#C3AB86;--sx:7px"></div>' +
+      '<div class="stack-book" style="--sw:128px;--sc:#A9B99C;--sx:2px"></div>' +
+    '</div>';
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function pad(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  /* 竖排等效宽度：中文按 1，拉丁字母与数字按 0.58 */
+  function vlen(s) {
+    var t = 0;
+    for (var i = 0; i < s.length; i++) {
+      t += s.charCodeAt(i) > 255 ? 1 : 0.58;
+    }
+    return Math.max(2, t);
+  }
+
+  /* PDF 往往没有短书名：去掉文号、「(1)」这类尾巴，再按竖排宽度截到 8 个字宽 */
+  function autoSpine(title) {
+    var t = String(title || '')
+      .replace(/\(\s*\d+\s*\)\s*$|（\s*\d+\s*）\s*$/, '')
+      .replace(/^.{0,14}?〔\s*\d{4}\s*〕\s*\d+\s*号[_\-\s]*/, '')
+      .replace(/^.{0,14}?\[\s*\d{4}\s*\]\s*\d+\s*号[_\-\s]*/, '')
+      .replace(/^[\s_\-.]+|[\s_\-.]+$/g, '');
+    var out = '';
+    var wsum = 0;
+    for (var i = 0; i < t.length; i++) {
+      var w = t.charCodeAt(i) > 255 ? 1 : 0.58;
+      if (wsum + w > 8.2) break;
+      out += t[i];
+      wsum += w;
+    }
+    return out || t.slice(0, 8);
+  }
+
+  function spineOf(d) {
+    if (d.spine) return d.spine;
+    return d.kind === 'pdf' ? autoSpine(d.title) : (d.title || '');
+  }
+
+  function render(list) {
+    decks = list;
+    document.getElementById('statDecks').textContent = list.length;
+    document.getElementById('statPdf').textContent =
+      list.filter(function (d) { return d.kind === 'pdf'; }).length;
+    document.getElementById('statProtected').textContent =
+      list.filter(function (d) { return d.protected; }).length;
+
+    booksHost.innerHTML = '';
+    listHost.innerHTML = '';
+    booksHost.style.justifyContent = list.length <= 9 ? 'center' : 'flex-start';
+
+    list.forEach(function (d, i) {
+      var pal = PALETTE[i % PALETTE.length];
+      var h = 236 - (i % 3) * 14;
+      var spineText = spineOf(d);
+      var w = vlen(spineText) > 7 ? 66 : 60;
+      var locked = d.protected && !d.unlocked;
+
+      /* 按书名长度反算字号：把行高与字距一起算进去，保证竖排一列排完且不被裁切 */
+      var fs = Math.min(14, Math.max(9, (h - 70) / (vlen(spineText) * 1.62)));
+
+      /* —— 书脊 —— */
+      var a = document.createElement('a');
+      a.className = 'book' + (d.kind === 'pdf' ? ' is-pdf' : '');
+      a.href = '/deck/' + encodeURIComponent(d.id) + '/';
+      a.style.cssText = '--c:' + pal[0] + ';--c2:' + pal[1] +
+        ';--h:' + h + 'px;--w:' + w + 'px;--fs:' + fs.toFixed(1) + 'px';
+      a.title = d.title + (d.kind === 'pdf' ? '（PDF）' : '') + (locked ? ' · 需密码' : '');
+      a.innerHTML =
+        (locked ? '<span class="book-lock">' + lockSvg + '</span>' : '') +
+        '<span class="book-name">' + esc(spineText) + '</span>' +
+        '<span class="book-num">' + (d.kind === 'pdf' ? 'PDF' : pad(i + 1)) + '</span>';
+      booksHost.appendChild(a);
+
+      /* —— 清单行 —— */
+      var pill;
+      if (d.protected) {
+        pill = d.unlocked
+          ? '<span class="pill open">已授权</span>'
+          : '<span class="pill lock">需密码</span>';
+      } else {
+        pill = '<span class="pill pub">公开</span>';
+      }
+      var kindPill = d.kind === 'pdf' ? '<span class="pill pdf">PDF</span>' : '';
+
+      var row = document.createElement('a');
+      row.className = 'row';
+      row.href = '/deck/' + encodeURIComponent(d.id) + '/';
+      row.innerHTML =
+        '<span class="row-num">' + pad(i + 1) + '</span>' +
+        '<span>' +
+          '<span class="row-title">' + esc(d.title) + kindPill + pill + '</span>' +
+          '<span class="row-sub">' + esc(d.desc || d.subtitle || '') + '</span>' +
+        '</span>' +
+        '<span class="row-chapter">' + esc(d.chapter || '') + '</span>' +
+        '<span class="row-meta">' + esc(d.meta || '') + '</span>' +
+        '<span class="row-go">' + arrow + '</span>';
+      listHost.appendChild(row);
+    });
+
+    /* 材料不多时，在右端补一摞横躺的书和一株盆栽，避免书架空荡 */
+    if (list.length && list.length <= 5) {
+      booksHost.insertAdjacentHTML('beforeend', STACK);
+    }
+    if (list.length && list.length <= 7) {
+      booksHost.insertAdjacentHTML('beforeend', PLANT);
+    }
+
+    document.getElementById('shelfHint').textContent =
+      list.length + ' 份材料 · 点击书脊取阅';
+  }
+
+  function loadDecks() {
+    return fetch('/api/decks')
+      .then(function (r) { return r.json(); })
+      .then(function (list) {
+        list.sort(function (a, b) { return a.order - b.order; });
+        render(list);
+        return list;
+      });
+  }
+
+  /* ---------------- 弹窗 ---------------- */
+
+  function openModal(showUpload) {
+    modal.hidden = false;
+    document.body.style.overflow = 'hidden';
+    paneLogin.hidden = !!showUpload;
+    paneUpload.hidden = !showUpload;
+    if (showUpload) {
+      renderUploads();
+    } else {
+      setTimeout(function () { document.getElementById('ap').focus(); }, 60);
+    }
+  }
+
+  function closeModal() {
+    modal.hidden = true;
+    document.body.style.overflow = '';
+    document.getElementById('loginMsg').textContent = '';
+    document.getElementById('ap').value = '';
+  }
+
+  modal.addEventListener('click', function (e) {
+    if (e.target.closest('[data-close]')) closeModal();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !modal.hidden) closeModal();
+  });
+
+  document.getElementById('adminBtn').addEventListener('click', function () {
+    openModal(isAdmin);
+  });
+
+  function setAdmin(state) {
+    isAdmin = !!state;
+    adminBtnText.textContent = isAdmin ? '上传材料' : '管理';
+    document.getElementById('adminBtn').classList.toggle('is-on', isAdmin);
+  }
+
+  /* ---------------- 登录 ---------------- */
+
+  function login() {
+    var msg = document.getElementById('loginMsg');
+    var btn = document.getElementById('doLogin');
+    msg.textContent = '';
+    msg.className = 'msg';
+    btn.disabled = true;
+    btn.textContent = '正在验证…';
+
+    fetch('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user: document.getElementById('au').value,
+        password: document.getElementById('ap').value
+      })
+    })
+      .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
+      .then(function (res) {
+        if (res.j && res.j.ok) {
+          setAdmin(true);
+          document.getElementById('ap').value = '';
+          paneLogin.hidden = true;
+          paneUpload.hidden = false;
+          renderUploads();
+        } else {
+          msg.textContent = (res.j && res.j.message) || '登录失败，请重试';
+          msg.className = 'msg err';
+        }
+      })
+      .catch(function () {
+        msg.textContent = '网络异常，请稍后重试';
+        msg.className = 'msg err';
+      })
+      .then(function () {
+        btn.disabled = false;
+        btn.textContent = '登录';
+      });
+  }
+
+  document.getElementById('doLogin').addEventListener('click', login);
+  document.getElementById('ap').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') login();
+  });
+
+  document.getElementById('doLogout').addEventListener('click', function () {
+    fetch('/api/admin/logout', { method: 'POST' })
+      .then(function () {
+        setAdmin(false);
+        closeModal();
+      })
+      .catch(function () { setAdmin(false); closeModal(); });
+  });
+
+  /* ---------------- 上传 ---------------- */
+
+  var drop = document.getElementById('drop');
+  var fileInput = document.getElementById('file');
+  var dropMain = document.getElementById('dropMain');
+  var doUpload = document.getElementById('doUpload');
+  var bar = document.getElementById('bar');
+  var upMsg = document.getElementById('upMsg');
+
+  function pickFile(f) {
+    if (!f) return;
+    if (!/\.pdf$/i.test(f.name)) {
+      upMsg.textContent = '请选择 PDF 文件';
+      upMsg.className = 'msg err';
+      return;
+    }
+    pickedFile = f;
+    drop.classList.add('has-file');
+    dropMain.textContent = f.name + ' · ' + (f.size / 1048576).toFixed(1) + ' MB';
+    var t = document.getElementById('fTitle');
+    if (!t.value.trim()) t.value = f.name.replace(/\.pdf$/i, '');
+    doUpload.disabled = false;
+    upMsg.textContent = '';
+    upMsg.className = 'msg';
+  }
+
+  drop.addEventListener('click', function () { fileInput.click(); });
+  fileInput.addEventListener('change', function () { pickFile(fileInput.files[0]); });
+
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) {
+      e.preventDefault();
+      drop.classList.add('over');
+    });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) {
+      e.preventDefault();
+      drop.classList.remove('over');
+    });
+  });
+  drop.addEventListener('drop', function (e) {
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+      pickFile(e.dataTransfer.files[0]);
+    }
+  });
+
+  function upload() {
+    if (!pickedFile || !isAdmin) return;
+    doUpload.disabled = true;
+    doUpload.textContent = '上传中…';
+    bar.classList.add('on');
+    bar.firstElementChild.style.width = '0%';
+    upMsg.textContent = '';
+    upMsg.className = 'msg';
+
+    var params = new URLSearchParams({
+      filename: pickedFile.name,
+      title: document.getElementById('fTitle').value,
+      spine: document.getElementById('fSpine').value,
+      tag: document.getElementById('fTag').value,
+      desc: document.getElementById('fDesc').value,
+      password: document.getElementById('fPwd').value
+    });
+
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/admin/upload?' + params.toString());
+    xhr.setRequestHeader('Content-Type', 'application/pdf');
+
+    xhr.upload.onprogress = function (e) {
+      if (!e.lengthComputable) return;
+      var p = Math.round((e.loaded / e.total) * 100);
+      bar.firstElementChild.style.width = p + '%';
+      doUpload.textContent = '上传中 ' + p + '%';
+    };
+
+    xhr.onload = function () {
+      bar.classList.remove('on');
+      doUpload.disabled = false;
+      doUpload.textContent = '上传并上书架';
+      var j = {};
+      try { j = JSON.parse(xhr.responseText || '{}'); } catch (err) {}
+      if (xhr.status === 200 && j.ok) {
+        upMsg.textContent = '已上书架：' + (j.deck && j.deck.title ? j.deck.title : '新材料');
+        upMsg.className = 'msg ok';
+        pickedFile = null;
+        fileInput.value = '';
+        drop.classList.remove('has-file');
+        dropMain.textContent = '点击选择，或把 PDF 拖到这里';
+        ['fTitle', 'fSpine', 'fTag', 'fDesc', 'fPwd'].forEach(function (id) {
+          document.getElementById(id).value = '';
+        });
+        doUpload.disabled = true;
+        loadDecks().then(renderUploads);
+      } else {
+        upMsg.textContent = j.message || '上传失败，请重试';
+        upMsg.className = 'msg err';
+      }
+    };
+
+    xhr.onerror = function () {
+      bar.classList.remove('on');
+      doUpload.disabled = false;
+      doUpload.textContent = '上传并上书架';
+      upMsg.textContent = '网络异常，上传中断';
+      upMsg.className = 'msg err';
+    };
+
+    xhr.send(pickedFile);
+  }
+
+  doUpload.addEventListener('click', upload);
+
+  /* ---------------- 已上传列表 ---------------- */
+
+  function renderUploads() {
+    var mine = decks.filter(function (d) { return d.uploaded; });
+    if (!mine.length) {
+      uploadsHost.innerHTML = '<div class="uploads-empty">暂无后台上传的材料</div>';
+      return;
+    }
+    uploadsHost.innerHTML = mine.map(function (d) {
+      return '<div class="up-item">' +
+        '<span class="up-name">' + esc(d.title) + '</span>' +
+        '<span class="up-meta">' + esc(d.meta) + (d.protected ? ' · 需密码' : '') + '</span>' +
+        '<button class="up-del" type="button" data-id="' + esc(d.id) + '">删除</button>' +
+      '</div>';
+    }).join('');
+  }
+
+  uploadsHost.addEventListener('click', function (e) {
+    var btn = e.target.closest('.up-del');
+    if (!btn) return;
+    var id = btn.getAttribute('data-id');
+    var name = btn.parentElement.querySelector('.up-name').textContent;
+    if (!confirm('确定删除《' + name + '》？文件会从磁盘移除，无法恢复。')) return;
+    btn.disabled = true;
+    btn.textContent = '删除中';
+    fetch('/api/admin/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: id })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j && j.ok) {
+          loadDecks().then(renderUploads);
+        } else {
+          alert((j && j.message) || '删除失败');
+          btn.disabled = false;
+          btn.textContent = '删除';
+        }
+      })
+      .catch(function () {
+        alert('网络异常，删除失败');
+        btn.disabled = false;
+        btn.textContent = '删除';
+      });
+  });
+
+  /* ---------------- 启动 ---------------- */
+
+  fetch('/api/admin/state')
+    .then(function (r) { return r.json(); })
+    .then(function (j) { setAdmin(j && j.admin); })
+    .catch(function () {});
+
+  loadDecks().catch(function () {
+    booksHost.innerHTML = '';
+    listHost.innerHTML =
+      '<div class="row"><span class="row-num">!</span>' +
+      '<span><span class="row-title">材料清单载入失败</span>' +
+      '<span class="row-sub">请确认服务已启动，或刷新页面重试。</span></span></div>';
+  });
+})();
+</script>
+</body>
+</html>

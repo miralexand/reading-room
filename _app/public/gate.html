@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>需要授权 · 内部资料</title>
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+
+<div class="gate-wrap">
+  <div class="gate">
+    <div class="gate-icon">
+      <svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 0 0-5 5v3H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-1V7a5 5 0 0 0-5-5zm0 2a3 3 0 0 1 3 3v3H9V7a3 3 0 0 1 3-3zm0 10a2 2 0 0 1 1 3.7V19h-2v-1.3A2 2 0 0 1 12 14z"/></svg>
+    </div>
+
+    <h1 id="gateTitle">该材料需要授权访问</h1>
+    <p class="sub" id="gateSub">本材料包含预算明细或合规风险内容，仅向授权人员开放。请输入访问密码。</p>
+
+    <form id="gateForm" autocomplete="off">
+      <label for="pwd">访问密码</label>
+      <input id="pwd" type="password" placeholder="请输入密码" autocomplete="current-password" required>
+      <button type="submit" id="gateBtn">进入材料</button>
+    </form>
+
+    <div class="err" id="gateErr"></div>
+    <a class="back" href="/">← 返回材料目录</a>
+  </div>
+</div>
+
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var deck = params.get('deck') || '';
+  var form = document.getElementById('gateForm');
+  var input = document.getElementById('pwd');
+  var btn = document.getElementById('gateBtn');
+  var err = document.getElementById('gateErr');
+
+  var TITLES = {};
+
+  if (!deck) {
+    err.textContent = '缺少材料标识，请从目录页重新进入。';
+    btn.disabled = true;
+  } else {
+    fetch('/api/deck/' + encodeURIComponent(deck))
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || d.ok === false) return;
+        if (d.title) document.getElementById('gateTitle').textContent = d.title;
+        if (d.subtitle) document.getElementById('gateSub').textContent = d.subtitle;
+        document.title = '需要授权 · ' + (d.title || '内部资料');
+        if (d.protected === false) {
+          location.replace('/deck/' + encodeURIComponent(deck));
+        }
+      })
+      .catch(function () {});
+  }
+
+  input.focus();
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    err.textContent = '';
+    btn.disabled = true;
+    btn.textContent = '正在验证…';
+
+    fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deck: deck, password: input.value })
+    })
+      .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
+      .then(function (res) {
+        if (res.j && res.j.ok) {
+          location.replace(res.j.redirect || ('/deck/' + encodeURIComponent(deck)));
+          return;
+        }
+        err.textContent = (res.j && res.j.message) || '验证失败，请重试';
+        btn.disabled = false;
+        btn.textContent = '进入材料';
+        input.select();
+      })
+      .catch(function () {
+        err.textContent = '网络异常，请稍后重试';
+        btn.disabled = false;
+        btn.textContent = '进入材料';
+      });
+  });
+})();
+</script>
+</body>
+</html>
